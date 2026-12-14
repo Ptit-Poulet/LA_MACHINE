@@ -87,8 +87,7 @@ struct Wheel {
 
   const char* name;
 
-  uint8_t pwmPin;
-  uint8_t dirPin;
+  uint8_t pwmPin, dirPin;
   // uint8_t fgPin;
 
   bool invert;

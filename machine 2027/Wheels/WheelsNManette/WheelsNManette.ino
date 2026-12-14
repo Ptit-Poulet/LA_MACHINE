@@ -1,3 +1,5 @@
+
+#include <Adafruit_MCP23017.h>
 // ============================================================
 //  ROBOT MECANUM 4 ROUES PILOTÉ PAR MANETTE FLYSKY (iBUS)
 // ============================================================
@@ -8,7 +10,7 @@
 //    Stick DROIT  gauche/droite  (CH1) -> tourner gauche / droite
 //
 //  CÂBLAGE DU RÉCEPTEUR FS-iA10B (port "SERVO" = iBUS) :
-//    Signal -> GPIO 22 de l'ESP32
+//    Signal (CH9 sur servo) -> GPIO 22 de l'ESP32
 //    +      -> 5V / VIN
 //    -      -> GND
 //
@@ -18,7 +20,7 @@
 
 
 // Broche qui reçoit le signal iBUS.
-#define IBUS_RX_PIN   22
+#define IBUS_RX_PIN   23
 
 // Nombre de canaux d'une trame iBUS.
 #define NUM_CHANNELS  14
@@ -27,6 +29,10 @@
 #define CH_TURN       0   // CH1 : stick droit,  gauche/droite -> rotation
 #define CH_FORWARD    1   // CH2 : stick gauche, haut/bas      -> avant/arrière
 #define CH_STRAFE     3   // CH4 : stick gauche, gauche/droite -> latéral
+
+Adafruit_MCP23017 mcp;
+#define I2C_SDA 21
+#define I2C_SCL 22
 
 // Zone morte : un stick ne bouge jamais exactement à 1500 au repos.
 // En dessous de ce seuil (8 % de la course), on considère "stick au centre".
@@ -45,7 +51,7 @@ const unsigned long FAILSAFE_MS = 500;
 // et des variables pour la régulation de vitesse.
 struct Wheel {
   const char* name;
-  uint8_t pwmPin, dirPin, fgPin;
+  uint8_t pwmPin, dirPin;
   bool invert;            // à inverser si la roue tourne dans le mauvais sens
   volatile uint32_t pulses; // impulsions comptées (modifié par l'interruption)
   float target;           // vitesse voulue en tours/min (+ = vers l'avant)
@@ -57,11 +63,11 @@ struct Wheel {
 };
 
 Wheel wheels[4] = {
-// name  pwm dir fg
-  {"FL", 18, 19, 34, false, 0, 0, 0, 0, true, false, 0},
-  {"BL", 16, 17, 35, false, 0, 0, 0, 0, true, false, 0},
-  {"FR", 25, 33, 32, true,  0, 0, 0, 0, true, false, 0},
-  {"_BR", 27, 13, 26, true, 0, 0, 0, 0, true, false, 0},
+// name  pwm dir(ext) 
+  {"FL", 18, 2,  false, 0, 0, 0, 0, true, false, 0},
+  {"BL", 16, 1,  false, 0, 0, 0, 0, true, false, 0},
+  {"FR", 25, 0,  true,  0, 0, 0, 0, true, false, 0},
+  {"_BR", 27, 3, true, 0, 0, 0, 0, true, false, 0},
 };
 // Noms pratiques pour accéder aux roues : wheels[FL], wheels[BL]...
 enum { FL, BL, FR, _BR };
@@ -185,18 +191,30 @@ bool readIBus() {
 void setup() {
   Serial.begin(115200);
 
+  
   // Port série n°2 : écoute le récepteur FlySky (réception seulement).
   Serial2.begin(115200, SERIAL_8N1, IBUS_RX_PIN, -1);
+  
+  delay(300);
+
+  Wire.begin(I2C_SDA, I2C_SCL);
+  bool mcpOk = false;
+  for (int i = 0; i < 20 && !mcpOk; i++) {
+    Wire.beginTransmission(0x20);
+    mcpOk = (Wire.endTransmission() == 0);
+    if (!mcpOk) delay(100);
+  }
+
+   mcp.begin();
+  for (int i = 0; i < 4; i++) mcp.pinMode(i, OUTPUT);
 
   // Initialisation des 4 roues
   for (auto& w : wheels) {
     pinMode(w.dirPin, OUTPUT);
-    pinMode(w.fgPin, INPUT);
     ledcAttach(w.pwmPin, PWM_FREQ, PWM_RES);
     setDuty(w, 0);                 // moteur à l'arrêt
     writeDir(w, true);
-    attachInterruptArg(w.fgPin, onFG, &w, RISING); // compte les impulsions
-  }
+    }
 
   Serial.println("Robot pret. Allume la manette.");
 }
