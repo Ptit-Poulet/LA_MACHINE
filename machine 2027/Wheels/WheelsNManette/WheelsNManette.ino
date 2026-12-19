@@ -40,7 +40,7 @@ const float DEADZONE = 0.08;
  
 // Si un mouvement part dans le MAUVAIS sens
 const bool INV_FORWARD = true;
-const bool INV_STRAFE  = false;
+const bool INV_STRAFE  = true;
 const bool INV_TURN    = true;
  
 // Délai sans trame valide au-delà duquel le robot s'arrête (ms).
